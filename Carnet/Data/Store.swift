@@ -193,6 +193,8 @@ final class Store {
     /// Attend la fin des écritures en cours, avant de passer en arrière-plan.
     func flush() { queue.sync {} }
 
+    func clearSaveError() { saveError = nil }
+
     // MARK: Interne
 
     private func editSession(_ id: UUID, _ edit: (inout WorkoutSession) -> Void) {
