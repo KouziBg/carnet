@@ -44,3 +44,31 @@ L'incrément n'est jamais appliqué automatiquement, même après un palier atte
 ### À surveiller à l'usage
 
 Les reps reprennent la série précédente alors qu'elles baissent souvent avec la fatigue. S'il faut les corriger presque à chaque fois, préremplir avec les reps de la même série à la dernière séance.
+
+## Déroulé d'une séance
+
+**Validé le 24 décembre 2026.** Maquette : [seance.html](maquettes/seance.html)
+
+### Démarrer
+
+- Le modèle fait il y a le plus longtemps est présélectionné : un seul appui suffit.
+- Une séance libre commence sans exercice.
+- Une seule séance peut être en cours.
+
+### Pendant
+
+- Les exercices se font dans n'importe quel ordre ; le bouton principal ouvre le prochain exercice incomplet.
+- Ajouter un exercice ne modifie jamais le modèle.
+- Chaque série est enregistrée dès sa validation.
+
+### Terminer
+
+- Confirmation seulement s'il reste des séries prévues.
+- Sans aucune série, la séance n'est pas gardée.
+- Le bilan affiche la durée, les séries, les paliers et une note facultative. « Reprendre » annule la fin.
+
+### Séance oubliée
+
+- Si la dernière série date de plus de 3 heures, l'app propose à l'ouverture de terminer à l'heure de cette série, ou de reprendre.
+- Une séance terminée plus de 3 heures après sa dernière série prend l'heure de cette série comme fin.
+- Une séance oubliée sans aucune série est supprimée sans message.

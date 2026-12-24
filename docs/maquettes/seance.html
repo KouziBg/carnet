@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Déroulé d'une séance</title>
+<meta name="claude:search" content="Maquette cliquable du parcours d'une séance de musculation, en français : choisir un modèle ou une séance libre, noter les séries, terminer, lire le bilan. Un bouton simule la réouverture de l'app quatre heures plus tard, avec le choix de reprendre ou de terminer. Liste claire, panneau bleu en bas, bouton jaune. Prototype de carnet d'entraînement, données fictives.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0d0f14);--ink:light-dark(#11141c,#f2f4f8);--soft:light-dark(#5a6070,#a2a9b8);
+--line:light-dark(#e2e4ea,#262a34);--tint:light-dark(#e8eeff,#17234a);
+--panel:light-dark(#1546c9,#12399f);--key:light-dark(#2f5fe0,#2450c4);--go:#ffd21f;--goink:#17130a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--panel);color:var(--ink);font:16px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+#app{height:100%;max-width:440px;margin:auto;background:var(--bg);display:flex;flex-direction:column}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 16px 0;font-size:13px;color:var(--soft)}
+.top button{min-height:44px;color:var(--ink);font-weight:600}
+main{flex:1;overflow-y:auto;padding:0 16px 16px}
+h1{font-size:30px;line-height:1.1;margin:4px 0;letter-spacing:-.01em}
+.sub{margin:0 0 12px;color:var(--soft);font-size:15px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:12px;width:calc(100% + 32px);margin-inline:-16px;padding:10px 16px;min-height:64px;text-align:left;border-bottom:1px solid var(--line)}
+.item b{display:block;font-size:18px}.item small{display:block;font-size:14px;color:var(--soft)}
+.item[aria-pressed=true]{background:var(--tint)}
+.n{flex:none;font-weight:700;font-variant-numeric:tabular-nums}
+.pick{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--soft)}
+[aria-pressed=true] .pick{border:7px solid var(--panel)}
+.add{min-height:52px;font-weight:600}
+.big{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.big div{color:var(--soft);font-size:15px}
+.big b{display:block;color:var(--ink);font:700 38px/1.1 ui-rounded,-apple-system,system-ui,sans-serif}
+.tag{flex:none;padding:4px 10px;border-radius:10px;background:var(--go);color:var(--goink);font-size:14px;font-weight:700}
+label{display:block;margin-top:16px;font-weight:600}
+textarea{width:100%;margin-top:6px;padding:10px 12px;font:16px/1.4 inherit;font-family:inherit;color:inherit;background:var(--bg);border:1px solid var(--soft);border-radius:12px;resize:none}
+#panel{flex:none;background:var(--panel);color:#fff;padding:14px 16px 16px;border-radius:22px 22px 0 0}
+#panel p{margin:0 0 12px;font-weight:600}
+.go,.alt{width:100%;min-height:60px;padding:6px 12px;border-radius:18px;font-size:18px;font-weight:700;line-height:1.2}
+.go{background:var(--go);color:var(--goink)}
+.alt{background:var(--key);font-size:16px;font-weight:600}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:10px}
+dialog{border:0;padding:20px 16px 16px;width:min(100%,440px);max-width:none;margin:auto auto 0;border-radius:22px 22px 0 0;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0008}
+dialog h2{margin:0 0 6px;font-size:22px;line-height:1.2}dialog p{margin:0 0 16px}
+dialog .alt{background:var(--tint);margin-top:10px}
+dialog .item:last-of-type{border:0}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top"><span id="clock"></span><button id="later" data-a="later">Simuler : 4 h plus tard</button></div>
+  <main id="view"></main>
+  <section id="panel" aria-label="Actions"></section>
+</div>
+<dialog id="dlg" aria-labelledby="dt"></dialog>
+<script>
+{
+const $=i=>document.getElementById(i);
+const E={dc:['Développé couché',3,80,12,12],rh:['Rowing haltère',3,28,11,12],tr:['Tractions',3,5,8,10],sq:['Squat',4,100,8,10],sr:['Soulevé de terre roumain',3,90,10,12],mo:['Mollets debout',3,60,15,15],di:['Développé incliné haltères',3,30,10,12],tv:['Tirage vertical',3,60,12,12],el:['Élévations latérales',3,10,14,15]};
+const T=[{n:'Haut du corps A',d:'lundi 21 déc.',x:['dc','rh','tr']},{n:'Bas du corps',d:'vendredi 18 déc.',x:['sq','sr','mo']},{n:'Haut du corps B',d:'mercredi 16 déc.',x:['di','tv','el']},{n:'Séance libre',x:[]}];
+const fresh=()=>({v:'start',sel:2,t:1085,start:0,last:0,end:0,x:[],done:{},ask:false,note:''});
+let S=fresh();
+const hm=t=>`${Math.floor(t/60)%24}:${String(t%60).padStart(2,'0')}`,day=t=>24+Math.floor(t/1440);
+const at=t=>hm(t)+(day(t)!==day(S.start)?` le ${day(t)} déc.`:'');
+const dur=m=>m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')}`;
+const pl=(n,w)=>`${n} ${w}${n>1?'s':''}`;
+const total=()=>S.x.reduce((a,e)=>a+e.c,0),left=()=>S.x.reduce((a,e)=>a+Math.max(0,e.plan-e.c),0);
+const nextX=()=>S.x.findIndex(e=>e.c<e.plan);
+const palier=e=>e.c>=e.plan&&E[e.id][3]>=E[e.id][4];
+const mk=id=>({id,plan:E[id][1],c:0});
+const V={
+start(){
+ const t=T[S.sel];
+ $('view').innerHTML=`<h1>Séance</h1><p class="sub">Choisis un modèle, ou pars d'une séance libre.</p>`+T.map((q,i)=>`<button class="item" data-a="sel" data-i="${i}" aria-pressed="${i===S.sel}"><span><b>${q.n}</b><small>${q.x.length?`${pl(q.x.length,'exercice')}, ${q.x.reduce((a,k)=>a+E[k][1],0)} séries<br>Dernière fois : ${S.done[i]||q.d}`:'Tu ajoutes les exercices au fur et à mesure'}</small></span><span class="pick"></span></button>`).join('');
+ $('panel').innerHTML=`<button class="go" data-a="go">Démarrer : ${t.n}</button>`},
+live(){
+ const i=nextX();
+ $('view').innerHTML=`<h1>${T[S.sel].n}</h1><p class="sub">Commencée à ${hm(S.start)}, il y a ${dur(S.t-S.start)}</p>`+S.x.map((e,j)=>`<button class="item" data-a="set" data-i="${j}" aria-pressed="${j===i}"><span><b>${E[e.id][0]}</b><small>${e.c>=e.plan?'Séries prévues terminées':e.c?'En cours':'À faire'}</small></span><span class="n">${e.c}/${e.plan}</span></button>`).join('')+`<button class="add" data-a="pick">+ Ajouter un exercice</button>`;
+ $('panel').innerHTML=S.x.length?i<0?`<p>Toutes les séries prévues sont notées.</p><button class="go" data-a="end">Terminer la séance</button>`:`<p>Un appui ajoute ici une série fictive. Dans l'app, il ouvre l'écran de saisie.</p><div class="two"><button class="alt" data-a="end">Terminer</button><button class="go" data-a="set" data-i="${i}">${E[S.x[i].id][0]}</button></div>`:`<div class="two"><button class="alt" data-a="end">Terminer</button><button class="go" data-a="pick">Ajouter un exercice</button></div>`},
+end(){
+ const p=S.x.filter(palier).length;
+ $('view').innerHTML=`<h1>Séance terminée</h1><p class="sub">${T[S.sel].n}, de ${hm(S.start)} à ${at(S.end)}</p><div class="big"><div><b>${dur(S.end-S.start)}</b>durée</div><div><b>${total()}</b>${total()>1?'séries notées':'série notée'}</div></div>`+S.x.filter(e=>e.c).map(e=>`<div class="item"><span><b>${E[e.id][0]}</b><small>${e.c} × ${E[e.id][3]} reps à ${e.id==='tr'?'+':''}${E[e.id][2]} kg</small></span>${palier(e)?'<span class="tag">Palier atteint</span>':''}</div>`).join('')+`<label for="note">Note, facultative</label><textarea id="note" rows="2"></textarea>`;
+ $('note').value=S.note;
+ $('panel').innerHTML=`<p>${p?`${pl(p,'palier')} : pense à augmenter la charge la prochaine fois.`:'Tout est déjà enregistré.'}</p><div class="two"><button class="alt" data-a="resume">Reprendre</button><button class="go" data-a="close">Fermer</button></div>`}};
+function draw(){$('clock').textContent=`Maquette, il est ${hm(S.t)}`;$('later').hidden=S.v!=='live';V[S.v]()}
+function sheet(h){$('dlg').innerHTML=h;if(!$('dlg').open)$('dlg').showModal()}
+function ask(){S.ask=true;sheet(`<h2 id="dt">Séance non terminée</h2><p>${T[S.sel].n}, commencée à ${hm(S.start)}. ${pl(total(),'série')}, la dernière à ${at(S.last)}.</p><button class="go" data-a="endlast">Terminer à ${at(S.last)}</button><button class="alt" data-a="back">Reprendre la séance</button>`)}
+const shut=()=>{S.ask=false;$('dlg').close()};
+function finish(t){S.end=t-S.last>180?S.last:t;S.v='end';shut()}
+const A={
+ sel(i){S.sel=i},
+ go(){Object.assign(S,{v:'live',start:S.t,last:S.t,x:T[S.sel].x.map(mk),note:''})},
+ set(i){S.t+=3;S.last=S.t;S.x[i].c++},
+ pick(){sheet(`<h2 id="dt">Ajouter un exercice</h2>`+Object.keys(E).filter(k=>!S.x.some(e=>e.id===k)).slice(0,5).map(k=>`<button class="item" data-a="add" data-k="${k}"><b>${E[k][0]}</b></button>`).join('')+`<button class="alt" data-a="back">Annuler</button>`);return 1},
+ add(_,k){S.x.push(mk(k));shut()},
+ end(){const l=left(),n=total();
+  if(!n){sheet(`<h2 id="dt">Aucune série notée</h2><p>La séance ne sera pas gardée dans l'historique.</p><button class="go" data-a="drop">Abandonner la séance</button><button class="alt" data-a="back">Continuer</button>`);return 1}
+  if(l){sheet(`<h2 id="dt">Terminer maintenant ?</h2><p>Il reste ${pl(l,'série')} prévue${l>1?'s':''}. Le modèle ne sera pas modifié.</p><button class="go" data-a="endnow">Terminer la séance</button><button class="alt" data-a="back">Continuer</button>`);return 1}
+  finish(S.t)},
+ endnow(){finish(S.t)},endlast(){finish(S.last)},back(){shut()},
+ drop(){shut();S.v='start'},
+ resume(){S.v='live'},
+ close(){S.done[S.sel]="aujourd'hui";S.sel=[2,1,0].find(i=>!S.done[i])??2;S.v='start';},
+ later(){S.t+=240;if(!total()){S.v='start';draw();sheet(`<h2 id="dt">Séance vide supprimée</h2><p>Dans l'app, cela se fera sans message : aucune série n'avait été notée.</p><button class="go" data-a="back">Compris</button>`);return 1}draw();ask();return 1}};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const v=S.v;if(!A[b.dataset.a](+b.dataset.i,b.dataset.k)){draw();if(v!==S.v)$('view').scrollTop=0}});
+document.addEventListener('input',e=>{if(e.target.id==='note')S.note=e.target.value});
+$('dlg').addEventListener('cancel',e=>{if(S.ask)e.preventDefault()});
+const boot=d=>{if(d?.S?.x)S=d.S;draw();if(S.ask)ask()};
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({S}));
+hot?.ready?hot.ready(boot):boot(hot?.data);
+}
+</script>
+</body>
+</html>
