@@ -262,7 +262,7 @@ private struct SleepSheet: View {
                 Text("Ma nuit").font(.fun(.title3, .black))
                 Spacer()
                 if store.sleep(on: day) != nil {
-                    Button("Effacer la nuit") { store.setSleep(nil, on: day); dismiss() }.font(.fun(.subheadline, .bold)).underline()
+                    Button("Effacer la nuit") { store.setSleep(nil, on: day); dismiss() }.font(.fun(.subheadline, .bold)).underline().buttonStyle(.plain)
                 }
             }
             .frame(minHeight: 44)

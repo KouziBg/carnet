@@ -182,7 +182,8 @@ private struct ChartLook: ViewModifier {
         let margin = max(1, (high - low) * 0.2)
         content
             .chartYScale(domain: (low - margin)...(high + margin))
-            .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Format.french)).font(.fun(.caption, .bold)).foregroundStyle(Color.ink) } }
+            .chartXScale(range: .plotDimension(padding: 14))
+            .chartXAxis { AxisMarks(preset: .aligned, values: .automatic(desiredCount: 3)) { AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Format.french)).font(.fun(.caption, .bold)).foregroundStyle(Color.ink) } }
             .chartYAxis { AxisMarks(values: .automatic(desiredCount: 4)) { AxisGridLine().foregroundStyle(Color.ink.opacity(0.12)); AxisValueLabel().font(.fun(.caption, .bold)).foregroundStyle(Color.ink) } }
     }
 }

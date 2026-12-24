@@ -5,80 +5,62 @@ import SwiftUI
 struct LiveSessionView: View {
     let finish: () -> Void
 
-    private struct Draft: Equatable { var grams = 0, reps = 1, isWarmup = false, rir: Int? }
-    private enum Undo { case added(SetEntry, item: UUID), deleted(SetEntry, index: Int, item: UUID) }
+    private struct Spot: Equatable { let item: UUID, count: Int }
     private enum Pad: String, Identifiable { case load, reps; var id: String { rawValue } }
 
     @Environment(Store.self) private var store
-    @State private var focus: UUID?
-    @State private var draft = Draft()
-    @State private var editing: UUID?
-    /// Exercices pour lesquels on a demandé une série de plus.
-    @State private var extra: Set<UUID> = []
-    @State private var undo: Undo?
-    @State private var undoToken = 0
-    @State private var lockedUntil = Date.distantPast
+    @State private var logger: SetLogger
     @State private var pad: Pad?
     @State private var picking = false
     @State private var confirmingEnd = false
-    @State private var logged = 0
-    @State private var milestones = 0
     @State private var showMilestone = false
 
-    private var session: WorkoutSession? { store.current }
-    private var item: SessionExercise? { session?.exercises.first { $0.id == focus } ?? session?.exercises.first }
-    private var exercise: Exercise? { item.flatMap { store.exercise($0.exerciseID) } }
-    private var kind: LoadKind { exercise?.loadKind ?? .machine }
-    private var previous: (session: WorkoutSession, exercise: SessionExercise)? {
-        guard let item, let session else { return nil }
-        return Training.lastPerformance(of: item.exerciseID, in: store.journal.sessions, before: session.startedAt)
+    init(store: Store, finish: @escaping () -> Void) {
+        self.finish = finish
+        _logger = State(initialValue: SetLogger(store: store))
     }
 
-    private func isDone(_ item: SessionExercise) -> Bool { item.plannedSets > 0 ? item.isComplete : !item.workingSets.isEmpty }
-    private var showsDonePanel: Bool {
-        guard let item else { return false }
-        return item.plannedSets > 0 && item.isComplete && !extra.contains(item.id) && editing == nil
+    private var session: WorkoutSession? { logger.session }
+    private var item: SessionExercise? { logger.item }
+    private var kind: LoadKind { logger.kind }
+    private var draft: SetLogger.Draft {
+        get { logger.draft }
+        nonmutating set { logger.draft = newValue }
     }
 
     var body: some View {
         GeometryReader { geo in
             VStack(spacing: 0) {
                 header
-                if let item, let exercise {
+                if let item, let exercise = logger.exercise {
                     pills
                     board(item, exercise, height: geo.size.height)
-                    if let undo { undoBar(undo) }
+                    if let undo = logger.undo { undoBar(undo) }
                     panel(item, exercise)
                 } else {
                     empty
                 }
             }
         }
-        .overlay { Confetti(trigger: milestones) }
+        .overlay { Confetti(trigger: logger.milestones) }
         .overlay { if showMilestone { milestoneBanner } }
-        .sensoryFeedback(.impact(weight: .heavy, intensity: 1), trigger: logged)
-        .sensoryFeedback(.success, trigger: milestones)
+        .sensoryFeedback(.impact(weight: .heavy, intensity: 1), trigger: logger.logged)
+        .sensoryFeedback(.success, trigger: logger.milestones)
         .sensoryFeedback(.selection, trigger: draft)
-        .onChange(of: focus, initial: true) {
-            if focus == nil, let session { focus = (session.exercises.first { !isDone($0) } ?? session.exercises.first)?.id }
-            resetDraft()
-        }
-        .task(id: undoToken) {
-            guard undo != nil else { return }
+        .onChange(of: logger.milestones) { withAnimation(.spring(response: 0.4, dampingFraction: 0.5)) { showMilestone = true } }
+        .task(id: logger.undoToken) {
+            guard logger.undo != nil else { return }
             try? await Task.sleep(for: .seconds(6))
-            if !Task.isCancelled { withAnimation { undo = nil } }
+            if !Task.isCancelled { withAnimation { logger.clearUndo() } }
         }
-        .task(id: milestones) {
+        .task(id: logger.milestones) {
             guard showMilestone else { return }
             try? await Task.sleep(for: .seconds(2.4))
             if !Task.isCancelled { withAnimation { showMilestone = false } }
         }
         .sheet(item: $pad) { padSheet($0) }
         .sheet(isPresented: $picking) {
-            ExercisePicker(purpose: .choose(excluding: Set(session?.exercises.map(\.exerciseID) ?? [])) { exercise in
-                store.addToCurrent(exercise)
-                focus = session?.exercises.last?.id
-            })
+            ExercisePicker(purpose: .choose(excluding: Set(session?.exercises.map(\.exerciseID) ?? [])) { logger.add($0) })
             .environment(store).plainSheet()
         }
         .confirmationDialog(endTitle, isPresented: $confirmingEnd, titleVisibility: .visible) {
@@ -116,13 +98,13 @@ struct LiveSessionView: View {
                         let isFocused = entry.id == item?.id
                         Button { move(to: entry.id) } label: {
                             HStack(spacing: 6) {
-                                if isDone(entry) { Image(systemName: "checkmark") }
+                                if logger.isDone(entry) { Image(systemName: "checkmark") }
                                 Text(store.exercise(entry.exerciseID)?.name ?? "").lineLimit(1)
                                 Text(entry.plannedSets > 0 ? "\(entry.workingSets.count)/\(entry.plannedSets)" : "\(entry.workingSets.count)").monospacedDigit()
                             }
                             .font(.fun(.subheadline, .black)).padding(.horizontal, 12).frame(minHeight: 42)
                         }
-                        .buttonStyle(ChunkyStyle(fill: isFocused ? .sun : isDone(entry) ? .leaf : .paper, radius: 15, depth: 4))
+                        .buttonStyle(ChunkyStyle(fill: isFocused ? .sun : logger.isDone(entry) ? .leaf : .paper, radius: 15, depth: 4))
                         .accessibilityAddTraits(isFocused ? .isSelected : [])
                         .id(entry.id)
                     }
@@ -131,7 +113,7 @@ struct LiveSessionView: View {
                 .padding(.horizontal, 16).padding(.vertical, 2)
             }
             .scrollIndicators(.hidden)
-            .onChange(of: focus) { withAnimation { proxy.scrollTo(focus, anchor: .center) } }
+            .onChange(of: item?.id) { withAnimation { proxy.scrollTo(item?.id, anchor: .center) } }
         }
     }
 
@@ -147,21 +129,16 @@ struct LiveSessionView: View {
                         }
                         Spacer(minLength: 0)
                         if item.sets.isEmpty {
-                            IconButton(symbol: "trash.fill", label: "Retirer \(exercise.name) de la séance") {
-                                let next = session?.exercises.first { $0.id != item.id }?.id
-                                store.removeFromCurrent(item.id)
-                                focus = next
-                            }
+                            IconButton(symbol: "trash.fill", label: "Retirer \(exercise.name) de la séance") { withAnimation { logger.removeItem() } }
                         }
                     }
-                    if item.sets.isEmpty, let previous, Training.reachedMilestone(previous.exercise) {
+                    if item.sets.isEmpty, let previous = logger.previous, Training.reachedMilestone(previous.exercise) {
                         Label("Palier atteint la dernière fois : +\(Format.kilos(previous.exercise.incrementGrams)) kg ?", systemImage: "star.fill")
                             .font(.fun(.subheadline, .black)).padding(10).frame(maxWidth: .infinity, alignment: .leading).sticker(.sun, radius: 14, depth: 3)
                     }
                     LoadArt(kind: kind, grams: draft.grams)
-                        .frame(height: height < 700 ? 74 : 104)
-                        .scaleEffect(logged % 2 == 0 ? 1 : 1.0001)
-                        .keyframeAnimator(initialValue: 0.0, trigger: logged) { view, y in view.offset(y: y) } keyframes: { _ in
+                        .frame(height: height < 700 ? 58 : 104)
+                        .keyframeAnimator(initialValue: 0.0, trigger: logger.logged) { view, y in view.offset(y: y) } keyframes: { _ in
                             CubicKeyframe(-16, duration: 0.12)
                             SpringKeyframe(0, duration: 0.45, spring: .bouncy)
                         }
@@ -170,13 +147,15 @@ struct LiveSessionView: View {
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
             }
             .scrollIndicators(.hidden)
-            .onChange(of: logged) { withAnimation { proxy.scrollTo("now", anchor: .bottom) } }
+            // La série en cours reste visible, même sur un petit écran.
+            .task(id: Spot(item: item.id, count: item.sets.count)) { withAnimation { proxy.scrollTo("now", anchor: .bottom) } }
         }
     }
 
     // MARK: Séries
 
     private func table(_ item: SessionExercise) -> some View {
+        let previous = logger.previous, showsDonePanel = logger.showsDonePanel, editing = logger.editing
         let past = previous?.exercise.workingSets ?? []
         let working = item.workingSets.count
         let planned = max(item.plannedSets, working + (showsDonePanel || editing != nil ? 0 : 1))
@@ -184,7 +163,7 @@ struct LiveSessionView: View {
             line("Série", previous.map { Format.shortDay($0.session.day) } ?? "Avant", "Aujourd'hui").font(.fun(.caption, .bold)).padding(.vertical, 7)
             ForEach(Array(item.sets.enumerated()), id: \.element.id) { index, set in
                 let rank = item.sets[...index].filter { !$0.isWarmup }.count
-                Button { toggleEdit(set) } label: {
+                Button { logger.toggleEdit(set) } label: {
                     line(set.isWarmup ? "Échauff." : "\(rank)",
                          set.isWarmup || rank > past.count ? "" : text(past[rank - 1]),
                          text(set) + (set.rir.map { "  RIR \($0 == 4 ? "4+" : "\($0)")" } ?? ""), strong: true)
@@ -228,7 +207,7 @@ struct LiveSessionView: View {
 
     @ViewBuilder private func panel(_ item: SessionExercise, _ exercise: Exercise) -> some View {
         VStack(spacing: 8) {
-            if showsDonePanel { donePanel(item) } else { entryPanel(item, exercise) }
+            if logger.showsDonePanel { donePanel(item) } else { entryPanel(item, exercise) }
         }
         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 6)
         .background {
@@ -236,18 +215,19 @@ struct LiveSessionView: View {
                 .overlay(alignment: .top) {
                     UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous).stroke(Color.ink, lineWidth: 3)
                 }
+                .padding(.horizontal, -2).padding(.bottom, -4)
                 .ignoresSafeArea(edges: .bottom)
         }
     }
 
     private func entryPanel(_ item: SessionExercise, _ exercise: Exercise) -> some View {
-        let range = Training.gramsRange(for: kind)
+        let range = Training.gramsRange(for: kind), editing = logger.editing
         return VStack(spacing: 8) {
             HStack {
                 Text(editing != nil ? "Modifier" : draft.isWarmup ? "Échauffement" : "Série \(item.workingSets.count + 1)").font(.fun(.headline, .black))
                 Spacer()
                 if editing != nil {
-                    Button("Supprimer", action: deleteEdited).font(.fun(.subheadline, .black)).underline().buttonStyle(.plain).frame(minHeight: 40).padding(.trailing, 6)
+                    Button("Supprimer") { withAnimation { logger.deleteEdited() } }.font(.fun(.subheadline, .black)).underline().buttonStyle(.plain).frame(minHeight: 40).padding(.trailing, 6)
                 }
                 Button { draft.isWarmup.toggle() } label: {
                     Label("Échauffement", systemImage: "flame.fill").font(.fun(.subheadline, .black)).padding(.horizontal, 10).frame(minHeight: 38)
@@ -276,7 +256,7 @@ struct LiveSessionView: View {
                     .accessibilityAddTraits(draft.rir == value ? .isSelected : [])
                 }
             }
-            BigButton(title: editing != nil ? "Enregistrer" : "Série faite !", symbol: editing != nil ? "checkmark" : "bolt.fill", action: validate)
+            BigButton(title: editing != nil ? "Enregistrer" : "Série faite !", symbol: editing != nil ? "checkmark" : "bolt.fill", action: { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { logger.validate() } })
         }
     }
 
@@ -306,7 +286,7 @@ struct LiveSessionView: View {
     }
 
     private func donePanel(_ item: SessionExercise) -> some View {
-        let next = nextIncomplete(after: item)
+        let next = logger.nextIncomplete
         return VStack(spacing: 10) {
             HStack(spacing: 14) {
                 Fonte(mood: next == nil ? .party : .strong, color: .tomato, size: 76)
@@ -317,7 +297,7 @@ struct LiveSessionView: View {
             } else {
                 BigButton(title: "Terminer la séance", symbol: "flag.checkered") { unlocked { askToFinish() } }
             }
-            Button("Encore une série") { unlocked { extra.insert(item.id); resetDraft() } }
+            Button("Encore une série") { unlocked { logger.askForMore() } }
                 .font(.fun(.headline, .black)).underline().buttonStyle(.plain).frame(minHeight: 40)
         }
     }
@@ -334,7 +314,7 @@ struct LiveSessionView: View {
         .padding(16)
     }
 
-    private func undoBar(_ undo: Undo) -> some View {
+    private func undoBar(_ undo: SetLogger.Undo) -> some View {
         let message = switch undo {
         case .added: "C'est noté"
         case .deleted: "Série supprimée"
@@ -342,7 +322,7 @@ struct LiveSessionView: View {
         return HStack {
             Text(message).font(.fun(.subheadline, .bold))
             Spacer()
-            Button("Annuler", action: performUndo).font(.fun(.subheadline, .black)).underline().buttonStyle(.plain).frame(minWidth: 70, minHeight: 40)
+            Button("Annuler") { showMilestone = false; withAnimation { logger.performUndo() } }.font(.fun(.subheadline, .black)).underline().buttonStyle(.plain).frame(minWidth: 70, minHeight: 40)
         }
         .foregroundStyle(Color.paper)
         .padding(.horizontal, 16)
@@ -386,92 +366,14 @@ struct LiveSessionView: View {
     }
 
     private func askToFinish() {
-        guard let session else { return }
-        let complete = session.setCount > 0 && session.exercises.allSatisfy { $0.workingSets.count >= $0.plannedSets }
-        if complete { finish() } else { confirmingEnd = true }
-    }
-
-    private func nextIncomplete(after item: SessionExercise) -> SessionExercise? {
-        guard let all = session?.exercises, let index = all.firstIndex(where: { $0.id == item.id }) else { return nil }
-        return (all[(index + 1)...] + all[..<index]).first { !isDone($0) }
+        if logger.canFinishWithoutAsking { finish() } else { confirmingEnd = true }
     }
 
     private func move(to id: UUID) {
-        editing = nil
-        undo = nil
-        if focus == id { resetDraft() } else { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { focus = id } }
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { logger.move(to: id) }
     }
 
-    private func resetDraft() {
-        editing = nil
-        guard let item else { return }
-        let fill = Training.prefill(current: item, previous: previous?.exercise, kind: kind)
-        draft = Draft(grams: fill.grams, reps: fill.reps)
-    }
-
-    /// Ignore les appuis juste après une validation, pour éviter les doublons.
     private func unlocked(_ action: () -> Void) {
-        guard Date() >= lockedUntil else { return }
-        action()
-    }
-
-    private func validate() {
-        unlocked {
-            guard let item else { return }
-            lockedUntil = Date().addingTimeInterval(0.6)
-            if let editing, var set = item.sets.first(where: { $0.id == editing }) {
-                (set.grams, set.reps, set.isWarmup, set.rir) = (draft.grams, draft.reps, draft.isWarmup, draft.rir)
-                store.update(set, in: item.id)
-                resetDraft()
-                return
-            }
-            let before = Training.reachedMilestone(item)
-            let set = SetEntry(reps: draft.reps, grams: draft.grams, isWarmup: draft.isWarmup, rir: draft.rir, at: Date())
-            store.log(set, in: item.id)
-            extra.remove(item.id)
-            logged += 1
-            offer(.added(set, item: item.id))
-            resetDraft()
-            // Sans nombre de séries prévu, un palier après une seule série n'aurait pas de sens.
-            if !before, item.plannedSets > 0, let now = session?.exercises.first(where: { $0.id == item.id }), Training.reachedMilestone(now) {
-                milestones += 1
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.5)) { showMilestone = true }
-            }
-        }
-    }
-
-    private func toggleEdit(_ set: SetEntry) {
-        undo = nil
-        if editing == set.id { resetDraft(); return }
-        editing = set.id
-        draft = Draft(grams: set.grams, reps: set.reps, isWarmup: set.isWarmup, rir: set.rir)
-    }
-
-    private func deleteEdited() {
-        guard let item, let index = item.sets.firstIndex(where: { $0.id == editing }) else { return }
-        let set = item.sets[index]
-        store.delete(set: set.id, in: item.id)
-        offer(.deleted(set, index: index, item: item.id))
-        resetDraft()
-    }
-
-    private func offer(_ action: Undo) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { undo = action }
-        undoToken += 1
-    }
-
-    private func performUndo() {
-        switch undo {
-        case .added(let set, let item):
-            store.delete(set: set.id, in: item)
-            resetDraft()
-            draft = Draft(grams: set.grams, reps: set.reps, isWarmup: set.isWarmup, rir: set.rir)
-        case .deleted(let set, let index, let item):
-            store.restore(set, at: index, in: item)
-            resetDraft()
-        case nil: break
-        }
-        showMilestone = false
-        withAnimation { undo = nil }
+        if logger.isUnlocked() { action() }
     }
 }

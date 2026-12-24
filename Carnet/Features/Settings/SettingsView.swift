@@ -130,7 +130,7 @@ struct SettingsView: View {
     }
 
     private func toggle(_ title: String, isOn: Bool, set: @escaping (Bool) -> Void) -> some View {
-        Toggle(title, isOn: Binding(get: { isOn }, set: set)).font(.fun(.body, .bold)).tint(.ink)
+        Toggle(title, isOn: Binding(get: { isOn }, set: set)).toggleStyle(.switch).font(.fun(.body, .bold)).tint(.ink)
     }
 
     private func goal(_ title: String, _ nutrient: Nutrient, _ unit: String, _ pad: TargetPad) -> some View {

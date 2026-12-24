@@ -31,7 +31,7 @@ struct NumberPad: View {
                 Text(title).font(.fun(.title3, .black))
                 Spacer()
                 if let onErase {
-                    Button("Effacer la valeur") { onErase(); dismiss() }.font(.fun(.subheadline, .bold)).foregroundStyle(Color.ink).underline()
+                    Button("Effacer la valeur") { onErase(); dismiss() }.font(.fun(.subheadline, .bold)).underline().buttonStyle(.plain)
                 }
             }
             .frame(minHeight: 44)

@@ -100,7 +100,7 @@ struct RootView: View {
 
     @ViewBuilder private var workout: some View {
         if store.current != nil {
-            LiveSessionView(finish: finish)
+            LiveSessionView(store: store, finish: finish)
         } else if let id = summary, store.session(id) != nil {
             SummaryView(sessionID: id, resume: { summary = nil; store.reopen(id) }, close: { summary = nil })
         } else {

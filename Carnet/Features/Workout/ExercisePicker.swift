@@ -118,7 +118,7 @@ struct ExerciseEditor: View {
                             Text("Note les reps du côté le plus faible").font(.fun(.caption, .semibold))
                         }
                     }
-                    .tint(.leaf)
+                    .toggleStyle(.switch).tint(.leaf)
                 }
                 .padding(16).sticker(.paper, radius: 22)
                 Text("Ces réglages valent pour les prochaines séances. L'historique ne change pas.").font(.fun(.subheadline, .bold)).frame(maxWidth: .infinity, alignment: .leading)
