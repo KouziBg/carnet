@@ -38,6 +38,7 @@ L'incrément n'est jamais appliqué automatiquement, même après un palier atte
 
 ### Fin d'exercice
 
+- Dans une séance libre, sans nombre de séries prévu, la saisie reste ouverte.
 - Une fois les séries prévues notées, l'écran propose « Exercice suivant » et « Ajouter une série ».
 - « Palier atteint » s'affiche selon la règle décrite dans [ARCHITECTURE.md](../ARCHITECTURE.md#double-progression), et de nouveau au début de la séance suivante.
 
@@ -72,3 +73,13 @@ Les reps reprennent la série précédente alors qu'elles baissent souvent avec 
 - Si la dernière série date de plus de 3 heures, l'app propose à l'ouverture de terminer à l'heure de cette série, ou de reprendre.
 - Une séance terminée plus de 3 heures après sa dernière série prend l'heure de cette série comme fin.
 - Une séance oubliée sans aucune série est supprimée sans message.
+
+## Style
+
+Les maquettes fixent les règles d'usage, pas l'apparence. Le style de l'app est celui de la décision [011](DECISIONS.md) :
+
+- Une couleur par onglet : jaune pour le jour, rouge pour la muscu, bleu pour les progrès, violet pour les réglages.
+- Une donnée absente s'affiche en blanc, une donnée notée en couleur.
+- Le dessin suit la charge : disques olympiques de chaque côté d'une barre de 20 kg, haltère qui grossit, colonne de poids, lest ou ballon d'assistance.
+- Fonte encourage, sans jamais reprocher un oubli.
+- Un palier déclenche une pluie de disques ; le bilan convertit le tonnage en animaux ou en véhicules, à titre de clin d'œil et non de mesure.

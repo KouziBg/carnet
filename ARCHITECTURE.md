@@ -15,7 +15,7 @@ Ce document décrit la V1. Les raisons des choix sont dans [docs/DECISIONS.md](d
 ```
 Interface (SwiftUI)
    │
-   ├── lit et écrit ──► Données (SwiftData) ──► base locale
+   ├── lit et écrit ──► Données (Store) ──────► journal.json
    │
    ├── appelle ───────► Domaine (calculs purs)
    │
@@ -24,10 +24,10 @@ Interface (SwiftUI)
 
 | Couche | Rôle | Règle |
 |---|---|---|
-| Interface | Un dossier par fonctionnalité | Lecture directe de la base permise ; aucun calcul métier dans une vue |
-| Domaine | Progression, 1RM, moyennes, règles de date | N'importe ni SwiftUI, ni SwiftData, ni HealthKit |
-| Données | Modèles, migrations, écritures | Seule couche qui définit le schéma |
-| Services | Accès à HealthKit, aux notifications et aux fichiers | Derrière un protocole, pour être remplacés dans les tests |
+| Interface | Un dossier par fonctionnalité | Lit le `Store` ; aucun calcul métier dans une vue |
+| Domaine | Modèles, progression, 1RM, moyennes, règles de date | N'importe que Foundation |
+| Données | Enregistrement, contrôle, export, catalogue | `Store` est le seul point d'écriture |
+| Services | Accès à HealthKit et aux notifications | Aucune donnée conservée |
 
 Pas de framework d'architecture (TCA, VIPER) : le projet n'en a pas besoin.
 
@@ -56,14 +56,14 @@ L'app n'écrit rien dans Santé en V1.
 | Entité | Champs principaux |
 |---|---|
 | `Exercise` | nom, groupe musculaire, type de charge, unilatéral, `repMin`, `repMax`, incrément (g), clé du catalogue si fourni, archivé |
-| `WorkoutTemplate` | nom, position |
-| `TemplateExercise` | modèle, exercice, position, nombre de séries prévu |
-| `WorkoutSession` | début, fin, `dayKey`, nom du modèle copié, note |
-| `SessionExercise` | séance, exercice, position, copie de `repMin`, `repMax`, incrément et séries prévues |
-| `SetEntry` | exercice de séance, position, reps, charge (g), échauffement, RIR optionnel, heure |
+| `WorkoutTemplate` | nom, liste ordonnée d'exercices |
+| `TemplateItem` | exercice, nombre de séries prévu |
+| `WorkoutSession` | début, fin, `dayKey`, nom du modèle copié, note, liste ordonnée d'exercices |
+| `SessionExercise` | exercice, copie de `repMin`, `repMax`, incrément et séries prévues |
+| `SetEntry` | reps, charge (g), échauffement, RIR optionnel, heure |
 
 ```
-WorkoutTemplate 1 ── n TemplateExercise n ── 1 Exercise
+WorkoutTemplate 1 ── n TemplateItem     n ── 1 Exercise
 WorkoutSession  1 ── n SessionExercise  n ── 1 Exercise
 SessionExercise 1 ── n SetEntry
 ```
@@ -84,7 +84,7 @@ SessionExercise 1 ── n SetEntry
 
 | Entité | Champs principaux | Unicité |
 |---|---|---|
-| `DailyNutrientTotal` | `dayKey`, code du nutriment, quantité | jour + nutriment |
+| `NutrientTotal` | `dayKey`, code du nutriment, quantité | jour + nutriment |
 | `NutrientTarget` | code du nutriment, objectif | nutriment |
 | `WeightEntry` | `dayKey`, masse (g), heure | jour |
 | `SleepEntry` | `dayKey` du réveil, coucher, réveil | jour |
@@ -102,6 +102,8 @@ Le palier est atteint quand, dans la dernière séance terminée de l'exercice, 
 - les séries de travail (hors échauffement) sont toutes à la même charge ;
 - chacune atteint au moins `repMax` ;
 - leur nombre est au moins égal au nombre prévu, s'il y en a un.
+
+Une séance libre n'a pas de nombre de séries prévu : l'app n'y annonce pas de palier.
 
 L'app affiche alors « Palier atteint » et rappelle l'incrément réglé pour l'exercice. Elle ne calcule ni ne remplit la charge suivante. Le message réapparaît au début de la séance suivante.
 
@@ -128,61 +130,51 @@ Moyenne des pesées disponibles sur les 7 derniers jours calendaires. Rien n'est
 - **JSON :** copie complète de la base, avec version du format et date. C'est le seul format restaurable.
 - **CSV :** un fichier par domaine, pour un tableur.
 - Les pas ne sont pas exportés, car ils restent dans Santé.
-- **La restauration remplace tout.** Ordre : valider le fichier entier, demander confirmation, proposer un export de l'état actuel, puis écrire en une seule opération. En cas d'erreur, la base reste intacte.
-- Le JSON n'est pas chiffré : l'app le signale au moment de l'export.
+- **La restauration remplace tout.** Ordre : valider le fichier entier, demander confirmation en proposant un export de l'état actuel, puis écrire en une seule opération. En cas d'erreur, la base reste intacte.
+- Le JSON n'est pas chiffré : l'app le rappelle à côté du bouton.
 
 La base est aussi incluse par défaut dans la sauvegarde de l'iPhone, si l'utilisateur l'a activée.
 
-## Migrations
+## Enregistrement
 
-- Le schéma est versionné dès la première version installée.
-- Une fois une version installée avec de vraies données, son schéma ne se modifie plus : on en crée une nouvelle.
-- Chaque migration a un test qui part d'une base fictive de la version précédente.
-- Un ancien export JSON doit rester restaurable.
+- Toute la base tient dans un fichier, `journal.json`, au même format que l'export.
+- Chaque changement est écrit aussitôt, en arrière-plan. L'écriture est atomique : une coupure laisse l'ancien fichier intact.
+- Avant la première écriture du jour, l'état précédent est copié dans `journal.veille.json`.
+- **Fichier abîmé :** il est mis de côté, la copie de la veille prend le relais et l'app le dit.
+- **Fichier d'une version plus récente, ou rien de lisible :** l'app s'arrête sur un écran qui propose de restaurer. Elle n'écrase rien.
+
+## Évolution du format
+
+- Le champ `format` donne la version, 1 pour l'instant.
+- Une fois de vraies données enregistrées, tout changement incompatible crée une version suivante, avec une mise à niveau dans `JournalCoding.decode` et un test qui part d'un fichier de l'ancienne version.
+- Un ancien export doit rester restaurable.
 
 ## Tests
 
 | Niveau | Cible |
 |---|---|
 | Unitaires | Tout le domaine : paliers, 1RM, moyennes, dates, changements d'heure et de fuseau |
-| Intégration | Migrations, contraintes d'unicité, aller-retour export puis restauration |
-| Interface | Noter une séance, saisir le poids, restaurer un export |
+| Intégration | Fichier abîmé ou trop récent, unicité, aller-retour export puis restauration, logique de saisie d'une séance |
 | Manuel, sur iPhone | HealthKit, notifications, réinstallation par-dessus |
 
 ## Structure du repo
 
-Présent dès maintenant :
-
-```
-README.md
-ARCHITECTURE.md
-.gitignore
-docs/
-  DECISIONS.md
-  ECRANS.md       règles des écrans validés
-  ROADMAP.md
-  maquettes/      prototypes jetables, hors app
-.github/
-  pull_request_template.md
-  ISSUE_TEMPLATE/
-    bug.md
-    fonctionnalite.md
-```
-
-Prévu en phase 4, à ne pas créer avant :
-
 ```
 Carnet.xcodeproj
 Carnet/
-  App/            point d'entrée, navigation
-  Features/       Today, Workout, Nutrition, Weight, Sleep, Steps, Settings
-  Domain/         calculs purs
-  Data/           modèles, migrations, catalogue d'exercices
-  Services/       HealthKit, notifications, export
-  Resources/      textes, couleurs, icônes
+  App/            démarrage, onglets, écran de secours
+  Features/       Today, Workout, Progress, Settings
+  Domain/         modèles et calculs purs
+  Data/           Store, fichier, contrôle, CSV, catalogue
+  Services/       HealthKit, notifications
+  DesignSystem/   couleurs, boutons, Fonte, dessins de charge
+  Resources/      icône, déclaration de confidentialité
 CarnetTests/
-CarnetUITests/
+Config/           droits de l'app (HealthKit)
+docs/             décisions, règles des écrans, feuille de route, maquettes, captures
 ```
+
+Le projet utilise les dossiers synchronisés de Xcode : un fichier ajouté dans `Carnet/` est pris en compte sans modifier le projet.
 
 ## À revoir avant une éventuelle publication
 
