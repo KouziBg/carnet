@@ -103,7 +103,7 @@ Le palier est atteint quand, dans la dernière séance terminée de l'exercice, 
 - chacune atteint au moins `repMax` ;
 - leur nombre est au moins égal au nombre prévu, s'il y en a un.
 
-L'app affiche alors « Palier atteint » et rappelle l'incrément réglé pour l'exercice. Elle ne calcule ni ne remplit la charge suivante.
+L'app affiche alors « Palier atteint » et rappelle l'incrément réglé pour l'exercice. Elle ne calcule ni ne remplit la charge suivante. Le message réapparaît au début de la séance suivante.
 
 ### 1RM estimé
 
@@ -159,7 +159,9 @@ ARCHITECTURE.md
 .gitignore
 docs/
   DECISIONS.md
+  ECRANS.md       règles des écrans validés
   ROADMAP.md
+  maquettes/      prototypes jetables, hors app
 .github/
   pull_request_template.md
   ISSUE_TEMPLATE/
