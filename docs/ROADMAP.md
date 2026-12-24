@@ -20,7 +20,7 @@ L'export arrive dès la phase 4, avant toute vraie donnée : c'est la seule prot
 ## Avancement de la phase 3
 
 - [x] Saisie d'une série ([règles](ECRANS.md))
-- [ ] Démarrer et terminer une séance
+- [x] Démarrer et terminer une séance ([règles](ECRANS.md#déroulé-dune-séance))
 - [ ] Modèles de séance et exercices
 - [ ] Historique et progression d'un exercice
 - [ ] Tableau du jour et saisies quotidiennes
