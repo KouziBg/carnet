@@ -4,7 +4,12 @@
 
 Application iOS personnelle pour suivre la musculation, et simplement les calories, les pas, le poids et le sommeil. Les données restent sur l'iPhone : ni compte, ni serveur, ni traceur.
 
-**État : cadrage terminé, aucun code écrit.** Prochaine étape : voir la [feuille de route](docs/ROADMAP.md).
+**État : code de la V1 écrit, pas encore compilé dans Xcode ni essayé sur iPhone.** Voir la [feuille de route](docs/ROADMAP.md).
+
+![Jour, muscu et séance](docs/captures/ecrans-1.png)
+![Exercice suivant, bilan, progrès et réglages](docs/captures/ecrans-2.png)
+
+Captures rendues sur Mac avec des données fictives.
 
 ## Ce que fait la V1
 
@@ -31,14 +36,23 @@ Une demande qui touche à cette liste se discute d'abord dans une issue.
 
 ## Stack
 
-SwiftUI, SwiftData, Swift Charts, HealthKit (lecture des pas), iOS 18 minimum. Aucune dépendance tierce. Le détail est dans [ARCHITECTURE.md](ARCHITECTURE.md), et les raisons dans [docs/DECISIONS.md](docs/DECISIONS.md).
+SwiftUI, Swift Charts, HealthKit (lecture des pas), base locale en JSON, iOS 17 minimum. Aucune dépendance tierce. Le détail est dans [ARCHITECTURE.md](ARCHITECTURE.md), et les raisons dans [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Prérequis
 
 - Mac Apple silicon sous macOS 26.6 ou plus
 - Xcode 27
-- Un iPhone sous iOS 18 ou plus
+- Un iPhone sous iOS 17 ou plus
 - Un compte Apple gratuit
+
+## Première installation
+
+1. Ouvrir `Carnet.xcodeproj` dans Xcode.
+2. Dans la cible **Carnet**, onglet **Signing & Capabilities**, choisir son équipe personnelle.
+3. Brancher l'iPhone, le sélectionner en haut de la fenêtre, puis lancer avec **⌘R**. Les tests se lancent avec **⌘U**.
+4. Si l'iPhone le demande, activer le mode développeur et approuver le certificat dans Réglages > Général > VPN et gestion de l'appareil.
+
+Si Xcode refuse l'identifiant `io.github.kouzibg.carnet`, en choisir un autre **avant** de saisir de vraies données.
 
 ## Installation hebdomadaire
 

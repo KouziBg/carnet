@@ -15,4 +15,5 @@ build/
 
 # Exports de données personnelles
 /exports/
-*.carnet.json
+carnet-*.json
+carnet-*.csv
